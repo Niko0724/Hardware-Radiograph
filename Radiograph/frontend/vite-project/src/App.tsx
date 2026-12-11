@@ -62,6 +62,7 @@ interface DriveInfo {
     status: string
     warnings: string[]
     critical: string[]
+    recommendations: string[]
   }
   sector_information: {
     "Reallocated Sectors": number
@@ -685,6 +686,19 @@ useEffect(() => {
                       </p>
                     </div>
                   )}
+                    <div className="health-recommendations">
+                      <h3>Health Recommendations</h3>
+
+                      {driveInfo.health_assessment.recommendations.map(
+                        (recommendation, index) => (
+                          <div className="recommendation-item" key={index}>
+                            <Activity size={17} />
+                            <p>{recommendation}</p>
+                          </div>
+                        )
+                      )}
+                    </div>
+
                 </>
               )}
 

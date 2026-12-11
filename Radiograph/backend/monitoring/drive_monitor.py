@@ -231,49 +231,83 @@ def get_ssd_wear(data):
     return None
 
 
+
 def assess_health(data, temperature, sectors, wear):
-    """
-    Generate a basic risk assessment.
-
-    This is NOT a certified drive failure prediction.
-    """
-
     warnings = []
     critical = []
+    recommendations = []
 
     smart_status = data.get("smart_status", {})
 
+    # Check overall SMART health
     if smart_status.get("passed") is False:
         critical.append("SMART overall health check failed.")
+        recommendations.append(
+            "Back up important files immediately and consider replacing the drive."
+        )
 
+    # Check bad-sector indicators
     pending = sectors.get("Current Pending Sectors", 0)
     uncorrectable = sectors.get("Offline Uncorrectable Sectors", 0)
     reallocated = sectors.get("Reallocated Sectors", 0)
+    crc_errors = sectors.get("UDMA CRC Errors", 0)
 
     if pending > 0:
         critical.append("Drive reports pending sectors.")
+        recommendations.append(
+            "Back up important files and monitor the drive for further degradation."
+        )
 
     if uncorrectable > 0:
         critical.append("Drive reports uncorrectable sectors.")
+        recommendations.append(
+            "Back up important files immediately and consider replacing the drive."
+        )
 
     if reallocated > 0:
         warnings.append("Drive reports reallocated sectors.")
+        recommendations.append(
+            "Monitor reallocated sector counts. Increasing values may indicate drive deterioration."
+        )
+    if crc_errors > 0:
+        recommendations.append(
+            "UDMA CRC errors have been recorded. Monitor this value for increases and check the drive connection if errors continue."
+        )
 
+    # Check drive temperature
     if temperature is not None:
         if temperature >= 70:
             critical.append("Drive temperature is very high.")
+            recommendations.append(
+                "Reduce drive workload and improve cooling. Check the manufacturer's temperature limits."
+            )
         elif temperature >= 60:
             warnings.append("Drive temperature is elevated.")
+            recommendations.append(
+                "Check airflow and cooling around the drive."
+            )
 
+    # Check SSD wear
     if wear:
         used = wear.get("wear_used_percent")
 
         if used is not None:
             if used >= 100:
-                critical.append("SSD has reached or exceeded its rated wear indicator.")
+                critical.append(
+                    "SSD has reached or exceeded its rated wear indicator."
+                )
+                recommendations.append(
+                    "Back up important files and plan to replace the SSD."
+                )
             elif used >= 80:
-                warnings.append("SSD wear indicator is approaching its rated limit.")
+                warnings.append(
+                    "SSD wear indicator is approaching its rated limit."
+                )
+                recommendations.append(
+                    "Monitor SSD wear and consider planning for a replacement."
+                )
 
+    # Determine overall health status
     if critical:
         status = "CRITICAL"
     elif warnings:
@@ -283,11 +317,27 @@ def assess_health(data, temperature, sectors, wear):
     else:
         status = "UNKNOWN"
 
+    # Avoid duplicate recommendations
+    recommendations = list(dict.fromkeys(recommendations))
+
+    # Provide a default recommendation when no problems are detected
+    if not recommendations:
+        if status == "GOOD":
+            recommendations.append(
+                "No issues detected by the current checks. Continue monitoring your drive."
+            )
+        else:
+            recommendations.append(
+                "Drive health could not be fully determined. Check SMART support and availability."
+            )
+
     return {
         "status": status,
         "warnings": warnings,
-        "critical": critical
+        "critical": critical,
+        "recommendations": recommendations
     }
+
 
 
 # Drive inspect
