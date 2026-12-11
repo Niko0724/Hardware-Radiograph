@@ -222,7 +222,7 @@ h1 {
 
 .summary-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
   margin-bottom: 18px;
 }
@@ -262,6 +262,7 @@ h1 {
 .blue { color: #6bbcf4; background: #1b3042; }
 .orange { color: #f0ad70; background: #3b2b22; }
 .green { color: #62d6a0; background: #1d382f; }
+.red { color: #d66262; background: #381d1d; }
 
 .metric-value {
   font-size: 29px;
@@ -309,6 +310,10 @@ h1 {
   grid-template-columns: 1fr 1fr;
   gap: 16px;
   margin-bottom: 18px;
+}
+
+.charts-grid .chart-panel:last-child {
+  grid-column: 1 / -1;
 }
 
 .chart-panel {

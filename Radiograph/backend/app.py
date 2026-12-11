@@ -1,8 +1,9 @@
 from flask import Flask, jsonify
 from flask_cors import CORS
 
+from monitoring.temperature_monitor import get_cpu_temperature
+from monitoring.gpu_monitor import get_gpu_info
 from monitoring.system_monitor import get_system_info
-
 from monitoring.drive_monitor import (
     detect_drives,
     inspect_drive,
@@ -53,9 +54,18 @@ def system():
     except Exception as error:
         return jsonify({"error": str(error)}), 500
 
+@app.route('/api/temperature')
+def temperature():
+    return get_cpu_temperature()
+
+@app.route("/api/gpu", methods=["GET"])
+def gpu():
+    return jsonify(get_gpu_info())
+
 if __name__ == "__main__":
     app.run(
         host="127.0.0.1",
         port=5000,
         debug=False
     )
+
