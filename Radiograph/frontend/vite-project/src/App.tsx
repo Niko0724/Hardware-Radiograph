@@ -14,6 +14,8 @@ import {
   Search,
   Zap,
   AlertTriangle,
+  Download,
+  Upload,
 } from 'lucide-react'
 
 import {
@@ -87,6 +89,27 @@ interface GPUInfo {
   utilization_percent: number | null
 }
 
+interface NetworkInfo {
+  connected: boolean
+  download_speed_mbps: number
+  upload_speed_mbps: number
+  total_downloaded_mb: number
+  total_uploaded_mb: number
+}
+
+interface HealthAssessment {
+  status: string
+  warnings: string[]
+  critical: string[]
+  recommendations: string[]
+}
+
+interface HardwareHealth {
+  cpu: HealthAssessment
+  memory: HealthAssessment
+  gpu: HealthAssessment
+}
+
 function App() {
   const [systemInfo, setSystemInfo] = useState<SystemInfo | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -102,6 +125,10 @@ function App() {
   useState<TemperatureInfo | null>(null)
 
   const [gpuInfo, setGpuInfo] = useState<GPUInfo | null>(null)
+  const [networkInfo, setNetworkInfo] = useState<NetworkInfo | null>(null)
+
+  const [hardwareHealth, setHardwareHealth] = useState<HardwareHealth | null>(null)
+  const [healthError, setHealthError] = useState<string | null>(null)
 
   useEffect(() => {
     const fetchSystemInfo = async () => {
@@ -228,6 +255,57 @@ useEffect(() => {
   fetchGPUInfo()
 
   const interval = setInterval(fetchGPUInfo, 5000)
+
+  return () => clearInterval(interval)
+}, [])
+
+useEffect(() => {
+  const fetchNetworkInfo = async () => {
+    try {
+      const response = await fetch('http://127.0.0.1:5000/api/network')
+
+      if (!response.ok) {
+        throw new Error('Failed to fetch network information')
+      }
+
+      const data: NetworkInfo = await response.json()
+      setNetworkInfo(data)
+
+    } catch (error) {
+      console.error('Network API error:', error)
+    }
+  }
+
+  fetchNetworkInfo()
+
+  const interval = setInterval(fetchNetworkInfo, 2000)
+
+  return () => clearInterval(interval)
+}, [])
+
+useEffect(() => {
+  const fetchHardwareHealth = async () => {
+    try {
+      const response = await fetch('http://127.0.0.1:5000/api/health')
+
+      if (!response.ok) {
+        throw new Error('Failed to fetch hardware health')
+      }
+
+      const data: HardwareHealth = await response.json()
+
+      setHardwareHealth(data)
+      setHealthError(null)
+
+    } catch (error) {
+      setHealthError('Unable to retrieve hardware health assessment')
+      console.error('Health API error:', error)
+    }
+  }
+
+  fetchHardwareHealth()
+
+  const interval = setInterval(fetchHardwareHealth, 5000)
 
   return () => clearInterval(interval)
 }, [])
@@ -527,6 +605,108 @@ useEffect(() => {
             </div>
           </section>
 
+          <section className="health-assessment-section">
+            <div className="section-heading">
+              <div>
+                <h2>Hardware Health Assessment</h2>
+                <p>Health status and recommendations for your components</p>
+              </div>
+            </div>
+
+            {healthError && <p>{healthError}</p>}
+
+            {!hardwareHealth ? (
+              <p>Loading hardware health assessment...</p>
+            ) : (
+              <div className="health-assessment-grid">
+                {([
+                  { key: 'cpu', label: 'Processor', icon: Cpu },
+                  { key: 'memory', label: 'System Memory', icon: MemoryStick },
+                  { key: 'gpu', label: 'Graphics Card', icon: Zap },
+                ] as const).map(({ key, label, icon: Icon }) => {
+                  const assessment = hardwareHealth[key]
+
+                  return (
+                    <div className="panel health-assessment-card" key={key}>
+                      <div className="health-assessment-header">
+                        <Icon size={22} />
+                        <h3>{label}</h3>
+                      </div>
+
+                      <div className="health-assessment-status">
+                        <strong>{assessment.status}</strong>
+                      </div>
+
+                      {assessment.critical.map((item, index) => (
+                        <div className="health-notice" key={`critical-${index}`}>
+                          <AlertTriangle size={17} />
+                          <p>{item}</p>
+                        </div>
+                      ))}
+
+                      {assessment.warnings.map((item, index) => (
+                        <div className="recommendation-item" key={`warning-${index}`}>
+                          <AlertTriangle size={17} />
+                          <p>{item}</p>
+                        </div>
+                      ))}
+
+                      <div className="health-recommendations">
+                        <h3>Recommendations</h3>
+
+                        {assessment.recommendations.map((item, index) => (
+                          <div className="recommendation-item" key={index}>
+                            <Activity size={17} />
+                            <p>{item}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                                    )
+                })}
+
+                {/* SSD Health Card */}
+                {driveInfo && (
+                  <div className="panel health-assessment-card">
+                    <div className="health-assessment-header">
+                      <HardDrive size={22} />
+                      <h3>Storage Drive</h3>
+                    </div>
+
+                    <div className="health-assessment-status">
+                      <strong>{driveInfo.health_assessment.status}</strong>
+                    </div>
+
+                    {driveInfo.health_assessment.critical.map((item, index) => (
+                      <div className="health-notice" key={`drive-critical-${index}`}>
+                        <AlertTriangle size={17} />
+                        <p>{item}</p>
+                      </div>
+                    ))}
+
+                    {driveInfo.health_assessment.warnings.map((item, index) => (
+                      <div className="recommendation-item" key={`drive-warning-${index}`}>
+                        <AlertTriangle size={17} />
+                        <p>{item}</p>
+                      </div>
+                    ))}
+
+                    <div className="health-recommendations">
+                      <h3>Recommendations</h3>
+
+                      {driveInfo.health_assessment.recommendations.map((item, index) => (
+                        <div className="recommendation-item" key={index}>
+                          <Activity size={17} />
+                          <p>{item}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+
           <section className="bottom-grid" id="hardware">
             <div className="panel hardware-panel">
               <div className="section-heading">
@@ -718,8 +898,53 @@ useEffect(() => {
               <div className="network-row">
                 <Wifi size={18} />
                 <span>Network monitoring</span>
-                <strong>Not connected</strong>
+                <strong>
+                  {networkInfo
+                    ? networkInfo.connected
+                      ? 'Connected'
+                      : 'Disconnected'
+                    : 'Checking...'}
+                </strong>
               </div>
+              <div className="network-row">
+                <Download size={18} />
+                <span>Download Speed</span>
+                <strong>
+                  {networkInfo
+                    ? `${networkInfo.download_speed_mbps} Mbps`
+                    : '--'}
+                </strong>
+              </div>
+
+              <div className="network-row">
+                <Upload size={18} />
+                <span>Upload Speed</span>
+                <strong>
+                  {networkInfo
+                    ? `${networkInfo.upload_speed_mbps} Mbps`
+                    : '--'}
+                </strong>
+              </div>
+
+              <div className="network-row">
+                <Download size={18} />
+                <span>Total Downloaded</span>
+                <strong>
+                  {networkInfo
+                    ? `${networkInfo.total_downloaded_mb} MB`
+                    : '--'}
+                </strong>
+              </div>
+
+              <div className="network-row">
+                <Upload size={18} />
+                <span>Total Uploaded</span>
+                <strong>
+                  {networkInfo
+                    ? `${networkInfo.total_uploaded_mb} MB`
+                    : '--'}
+                </strong>
+</div>
             </div>
           </section>
 

@@ -10,6 +10,14 @@ from monitoring.drive_monitor import (
     DriveMonitorError
 )
 
+from monitoring.health_monitor import (
+    assess_cpu_health,
+    assess_memory_health,
+    assess_gpu_health
+)
+
+from monitoring.network_monitor import get_network_info
+
 app = Flask(__name__)
 
 # Allow requests from our local React development server
@@ -61,6 +69,38 @@ def temperature():
 @app.route("/api/gpu", methods=["GET"])
 def gpu():
     return jsonify(get_gpu_info())
+
+@app.route("/api/health", methods=["GET"])
+def health():
+    system = get_system_info()
+    temperature_data = get_cpu_temperature()
+    gpu = get_gpu_info()
+
+    cpu_temperature = None
+
+    if temperature_data.get("available"):
+        temperatures = temperature_data.get("temperatures", [])
+
+        if temperatures:
+            cpu_temperature = max(temperatures)
+
+    return jsonify({
+        "cpu": assess_cpu_health(
+            system["cpu"],
+            cpu_temperature
+        ),
+        "memory": assess_memory_health(
+            system["memory"]
+        ),
+        "gpu": assess_gpu_health(gpu)
+    })
+
+@app.route("/api/network", methods=["GET"])
+def network():
+    try:
+        return jsonify(get_network_info())
+    except Exception as error:
+        return jsonify({"error": str(error)}), 500
 
 if __name__ == "__main__":
     app.run(
