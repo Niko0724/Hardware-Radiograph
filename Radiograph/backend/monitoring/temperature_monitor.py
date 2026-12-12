@@ -62,6 +62,28 @@ def read_temperatures(wmi):
     }
 
 
+def read_psutil_sensors():
+    """Linux and some other systems expose CPU sensors through psutil."""
+
+    import psutil
+
+    if not hasattr(psutil, "sensors_temperatures"):
+        return []
+
+    sensors = psutil.sensors_temperatures()
+    temperatures = []
+
+    for name in ("coretemp", "k10temp", "zenpower", "cpu_thermal", "acpitz"):
+        for entry in sensors.get(name, []):
+            if entry.current and 0 < entry.current < 125:
+                temperatures.append(round(entry.current, 1))
+
+        if temperatures:
+            break
+
+    return temperatures
+
+
 def get_cpu_temperature():
     """
     Return thermal zone temperatures. These come from the motherboard
@@ -69,11 +91,33 @@ def get_cpu_temperature():
     """
 
     try:
-        return run_wmi(read_temperatures)
+        temperatures = read_psutil_sensors()
+
+        if temperatures:
+            return {
+                "temperatures": temperatures,
+                "available": True,
+                "source": "psutil"
+            }
+    except Exception:
+        pass
+
+    try:
+        result = run_wmi(read_temperatures)
 
     except Exception as error:
-        return {
+        result = {
             "temperatures": [],
             "available": False,
             "error": str(error) or type(error).__name__
         }
+
+    if not result["available"]:
+        # Many PCs do not publish a temperature sensor to normal users.
+        # Reading CPU cores directly needs a kernel driver and admin rights.
+        result["note"] = (
+            "This device does not share a CPU temperature without "
+            "admin rights."
+        )
+
+    return result
