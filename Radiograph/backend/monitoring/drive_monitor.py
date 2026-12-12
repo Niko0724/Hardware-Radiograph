@@ -1,9 +1,7 @@
 import json
 import os
-import re
-import shutil
-import subprocess
-from typing import Any
+import threading
+import time
 
 try:
     from .wmi_worker import run_wmi  # imported as monitoring.*
@@ -16,24 +14,7 @@ except ImportError:
     from windows_smart import read_smart
 
 
-def find_smartctl():
-    """Look on PATH first, then in the default Windows install folder."""
-
-    found = shutil.which("smartctl")
-
-    if found:
-        return found
-
-    default = os.path.join(
-        os.environ.get("ProgramFiles", r"C:\Program Files"),
-        "smartmontools", "bin", "smartctl.exe"
-    )
-
-    return default if os.path.isfile(default) else None
-
-
-SMARTCTL = find_smartctl()
-TIMEOUT = 15
+CACHE_SECONDS = 10
 
 # Common ATA SMART attribute IDs
 SECTOR_ATTRIBUTES = {
@@ -53,83 +34,12 @@ SSD_WEAR_NAMES = {
     "remaining_lifetime"
 }
 
+_cache = {"time": 0.0, "drives": []}
+_cache_lock = threading.Lock()
+
 
 class DriveMonitorError(Exception):
     """Base error for drive monitoring."""
-
-
-def run_smartctl(arguments):
-    """
-    Execute smartctl without using a shell.
-
-    Only read-only commands are used by this application.
-    No administrator elevation is attempted.
-    """
-
-    if not SMARTCTL:
-        raise DriveMonitorError(
-            "smartctl.exe was not found. Install smartmontools "
-            "and add it to your PATH."
-        )
-
-    try:
-        result = subprocess.run(
-            [SMARTCTL] + arguments,
-            capture_output=True,
-            text=True,
-            timeout=TIMEOUT,
-            shell=False
-        )
-
-        # smartctl uses a bitmask exit status.
-        # Nonzero does not always mean the command failed.
-        output = result.stdout.strip()
-
-        if not output:
-            error = result.stderr.strip()
-
-            if "permission" in error.lower() or "access denied" in error.lower():
-                raise DriveMonitorError(
-                    "Access denied. SMART information may require "
-                    "additional OS permissions."
-                )
-
-            raise DriveMonitorError(
-                error or "No information returned by smartctl."
-            )
-
-        try:
-            data = json.loads(output)
-        except json.JSONDecodeError:
-            raise DriveMonitorError(
-                "Could not interpret smartctl JSON output."
-            )
-
-        # Check whether smartctl returned an actual execution error.
-        if data.get("smartctl", {}).get("exit_status", 0) & 3:
-            messages = data.get("smartctl", {}).get("messages", [])
-            details = "; ".join(
-                msg.get("string", "") for msg in messages
-            )
-            raise DriveMonitorError(
-                details or "Unable to access the selected drive."
-            )
-
-        return data
-
-    except subprocess.TimeoutExpired:
-        raise DriveMonitorError(
-            "Drive monitoring timed out. The device may be "
-            "unresponsive or inaccessible."
-        )
-
-    except PermissionError:
-        raise DriveMonitorError(
-            "Operating system denied access to smartctl."
-        )
-
-    except OSError as error:
-        raise DriveMonitorError(str(error))
 
 
 def read_windows_drives(wmi):
@@ -156,8 +66,8 @@ def read_windows_drives(wmi):
     for disk in wmi.WMI().Win32_DiskDrive():
         number = int(disk.Index)
         drives.append({
-            "name": f"/dev/pd{number}",
-            "type": None,
+            "number": number,
+            "interface": disk.InterfaceType,
             "description": disk.Model or "Unknown device",
             "serial": (disk.SerialNumber or "").strip() or "Unavailable",
             "firmware": (disk.FirmwareRevision or "").strip() or "Unknown",
@@ -167,85 +77,47 @@ def read_windows_drives(wmi):
             "windows_health": health.get(number)
         })
 
-    return sorted(drives, key=lambda item: item["name"])
+    return drives
 
+def windows_drives():
+    """Full drive list, cached briefly so polling does not hammer WMI."""
 
-def list_windows_drives():
-    """
-    List physical drives through WMI. This normally works
-    without admin rights, but gives only basic information.
-    """
+    if os.name != "nt":
+        raise DriveMonitorError("Drive monitoring is supported on Windows only.")
 
-    try:
-        return run_wmi(read_windows_drives)
-    except Exception as error:
-        raise DriveMonitorError(
-            f"Windows drive detection failed: {error or type(error).__name__}"
-        )
+    with _cache_lock:
+        if _cache["drives"] and time.monotonic() - _cache["time"] < CACHE_SECONDS:
+            return _cache["drives"]
 
+        try:
+            drives = run_wmi(read_windows_drives)
+        except Exception as error:
+            raise DriveMonitorError(
+                f"Windows drive detection failed: {error or type(error).__name__}"
+            )
 
-def windows_drive_number(name):
-    """smartctl's /dev/sda is PhysicalDrive0, /dev/sdb is 1, and so on."""
+        drives.sort(key=lambda item: item["number"])
+        _cache.update(time=time.monotonic(), drives=drives)
 
-    match = re.fullmatch(r"/dev/(?:pd(\d+)|sd([a-z]))", name or "")
-
-    if not match:
-        return None
-
-    if match.group(1) is not None:
-        return int(match.group(1))
-
-    return ord(match.group(2)) - ord("a")
+        return drives
 
 
 def detect_drives():
     """
-    Discover available devices.
-
-    This performs device discovery only.
-    It does not retrieve SMART attributes.
+    Discover available drives. Device discovery only; no health data,
+    and nothing sensitive such as serial numbers.
     """
 
-    detected = []
-    smartctl_error = None
-
-    try:
-        data = run_smartctl(["--scan", "-j"])
-
-        for device in data.get("devices", []):
-            detected.append({
-                "name": device.get("name"),
-                "type": device.get("type"),
-                "description": device.get("info_name", "Unknown device")
-            })
-
-    except DriveMonitorError as error:
-        smartctl_error = error
-
-    if os.name != "nt":
-        if smartctl_error:
-            raise smartctl_error
-
-        return detected
-
-    # smartctl can miss drives without admin, so also ask Windows.
-    try:
-        windows_drives = list_windows_drives()
-    except DriveMonitorError:
-        if detected:
-            return detected
-
-        raise
-
-    found = {windows_drive_number(item["name"]): item for item in detected}
-    merged = []
-
-    for drive in windows_drives:
-        number = windows_drive_number(drive["name"])
-        merged.append(found.pop(number, drive))
-
-    # Keep anything only smartctl knows about (such as RAID members).
-    return merged + list(found.values())
+    return [
+        {
+            "name": f"PhysicalDrive{drive['number']}",
+            "number": drive["number"],
+            "type": drive["media_type"] or drive["interface"] or "Unknown",
+            "description": drive["description"],
+            "capacity": drive["capacity"]
+        }
+        for drive in windows_drives()
+    ]
 
 
 def smart_report(name, drive, data):
@@ -282,6 +154,7 @@ def smart_report(name, drive, data):
         "media_type": drive["media_type"],
         "temperature_celsius": temperature,
         "power_on_hours": data.get("power_on_time", {}).get("hours"),
+        "power_on_days": None,
         "smart_supported": True,
         "smart_enabled": True,
         "smart_passed": data["smart_status"]["passed"],
@@ -291,77 +164,6 @@ def smart_report(name, drive, data):
         "limitations": [
             "SMART information is not a guarantee of drive health.",
             "Read without admin rights, so some details may be missing."
-        ]
-    }
-
-
-def windows_drive_report(name, reason):
-    """Basic, honest report for when SMART data cannot be read."""
-
-    number = windows_drive_number(name)
-
-    if number is None:
-        raise DriveMonitorError(reason)
-
-    drive = next(
-        (item for item in list_windows_drives()
-         if item["name"] == f"/dev/pd{number}"),
-        None
-    )
-
-    if not drive:
-        raise DriveMonitorError(reason)
-
-    # Try to read SMART directly; this does not need admin rights.
-    try:
-        data = read_smart(number)
-    except Exception as error:
-        reason = f"{reason} | Direct reading also failed: {error}"
-    else:
-        return smart_report(name, drive, data)
-
-    warnings = []
-    critical = []
-
-    if drive["windows_health"] == "Unhealthy" or drive["windows_status"] == "Pred Fail":
-        status = "CRITICAL"
-        critical.append("Windows reports that this drive is unhealthy or may fail.")
-        advice = "Back up important files immediately and consider replacing the drive."
-    elif drive["windows_health"] == "Warning":
-        status = "WARNING"
-        warnings.append("Windows reports a warning for this drive.")
-        advice = "Back up important files and check the drive with the manufacturer's tool."
-    elif drive["windows_health"] == "Healthy":
-        status = "GOOD"
-        advice = "Windows reports no problem. This is a basic check, not a SMART test."
-    else:
-        status = "UNKNOWN"
-        advice = "Detailed health could not be read with the current permissions."
-
-    return {
-        "device": name,
-        "model": drive["description"],
-        "serial": drive["serial"],
-        "firmware": drive["firmware"],
-        "capacity": drive["capacity"],
-        "media_type": drive["media_type"],
-        "temperature_celsius": None,
-        "power_on_hours": None,
-        "smart_supported": None,
-        "smart_enabled": None,
-        "smart_passed": None,
-        "sector_information": {},
-        "ssd_wear": None,
-        "health_assessment": {
-            "status": status,
-            "warnings": warnings,
-            "critical": critical,
-            "recommendations": [advice]
-        },
-        "smart_error": reason,
-        "limitations": [
-            "SMART data was unavailable; only basic Windows information is shown.",
-            "Temperature, power-on time, wear and sector counts are unknown."
         ]
     }
 
@@ -590,128 +392,92 @@ def assess_health(data, temperature, sectors, wear):
 
 
 
-# Drive inspect
-def inspect_drive(device):
-    """
-    Retrieve read-only SMART information from
-    one explicitly selected device.
-    """
+def basic_report(name, drive, reason):
+    """Windows' own health flag, used when SMART data cannot be read."""
 
-    if not isinstance(device, dict):
-        raise DriveMonitorError("Invalid device selection.")
+    warnings = []
+    critical = []
 
-    name = device.get("name")
-    device_type = device.get("type")
-
-    # These values may come from the web page, so never let them
-    # be read by smartctl as extra command options.
-    if not isinstance(name, str) or not re.fullmatch(r"/dev/[A-Za-z0-9,/]+", name):
-        raise DriveMonitorError("Invalid device selection.")
-
-    if device_type and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9,+/]*", str(device_type)):
-        raise DriveMonitorError("Invalid device type.")
-
-    # Explicitly selected device only.
-    arguments = ["-a", "-j"]
-
-    if device_type:
-        arguments.extend(["-d", device_type])
-
-    arguments.append(name)
-
-    try:
-        data = run_smartctl(arguments)
-    except DriveMonitorError as error:
-        if os.name == "nt":
-            return windows_drive_report(name, str(error))
-        raise
-
-    temperature = get_temperature(data)
-    sectors = get_smart_attributes(data)
-    wear = get_ssd_wear(data)
-
-    assessment = assess_health(
-        data,
-        temperature,
-        sectors,
-        wear
-    )
+    if drive["windows_health"] == "Unhealthy" or drive["windows_status"] == "Pred Fail":
+        status = "CRITICAL"
+        critical.append("Windows reports that this drive is unhealthy or may fail.")
+        advice = "Back up important files immediately and consider replacing the drive."
+    elif drive["windows_health"] == "Warning":
+        status = "WARNING"
+        warnings.append("Windows reports a warning for this drive.")
+        advice = "Back up important files and check the drive with the manufacturer's tool."
+    elif drive["windows_health"] == "Healthy":
+        status = "GOOD"
+        advice = "Windows reports no problem. This is a basic check, not a SMART test."
+    else:
+        status = "UNKNOWN"
+        advice = "Detailed health could not be read for this drive."
 
     return {
         "device": name,
-        "model": data.get("model_name", "Unknown"),
-        "serial": data.get("serial_number", "Unavailable"),
-        "firmware": data.get("firmware_version", "Unknown"),
-        "capacity": data.get("user_capacity", {}).get("bytes"),
-        "temperature_celsius": temperature,
-        "power_on_hours": data.get("power_on_time", {}).get("hours"),
-        "smart_supported": data.get("smart_support", {}).get("available"),
-        "smart_enabled": data.get("smart_support", {}).get("enabled"),
-        "smart_passed": data.get("smart_status", {}).get("passed"),
-        "sector_information": sectors,
-        "ssd_wear": wear,
-        "health_assessment": assessment,
+        "model": drive["description"],
+        "serial": drive["serial"],
+        "firmware": drive["firmware"],
+        "capacity": drive["capacity"],
+        "media_type": drive["media_type"],
+        "temperature_celsius": None,
+        "power_on_hours": None,
+        "power_on_days": None,
+        "smart_supported": None,
+        "smart_enabled": None,
+        "smart_passed": None,
+        "sector_information": {},
+        "ssd_wear": None,
+        "health_assessment": {
+            "status": status,
+            "warnings": warnings,
+            "critical": critical,
+            "recommendations": [advice]
+        },
+        "smart_error": reason,
         "limitations": [
-            "SMART information is not a guarantee of drive health.",
-            "Life expectancy cannot be accurately predicted from one reading.",
-            "Some manufacturers use proprietary SMART attributes.",
-            "Unsupported or hidden attributes may not be available."
+            "SMART data was unavailable; only basic Windows information is shown.",
+            "Temperature, power-on time, wear and sector counts are unknown."
         ]
     }
 
 
-# Error handling
-if __name__ == "__main__":
+def inspect_drive(device):
+    """
+    Retrieve read-only health information for one drive from detect_drives().
+    """
+
+    if not isinstance(device, dict) or not isinstance(device.get("number"), int):
+        raise DriveMonitorError("Invalid device selection.")
+
+    drive = next(
+        (item for item in windows_drives() if item["number"] == device["number"]),
+        None
+    )
+
+    if not drive:
+        raise DriveMonitorError("Drive not found.")
+
+    name = f"PhysicalDrive{drive['number']}"
 
     try:
-        print("\n=== OpenDisk Drive Detection ===\n")
-
-        drives = detect_drives()
-
-        if not drives:
-            print("No supported drives detected.")
-            raise SystemExit(0)
-
-        for index, drive in enumerate(drives):
-            print(
-                f"[{index}] {drive['name']} | "
-                f"{drive['description']} | "
-                f"Type: {drive['type']}"
-            )
-
-        selection = input(
-            "\nEnter the number of the drive to inspect: "
-        )
-
-        if not selection.isdigit():
-            raise DriveMonitorError("Invalid selection.")
-
-        index = int(selection)
-
-        if index < 0 or index >= len(drives):
-            raise DriveMonitorError("Drive selection out of range.")
-
-        selected = drives[index]
-
-        print(f"\nSelected device: {selected['name']}")
-        confirmation = input(
-            "Retrieve read-only SMART information? (yes/no): "
-        )
-
-        if confirmation.lower() != "yes":
-            print("Monitoring cancelled.")
-            raise SystemExit(0)
-
-        result = inspect_drive(selected)
-
-        print("\n=== Drive Information ===")
-        print(json.dumps(result, indent=4))
-
-    except DriveMonitorError as error:
-        print(f"\n[MONITORING ERROR] {error}")
-
-    except KeyboardInterrupt:
-        print("\nMonitoring cancelled by user.")
-
+        data = read_smart(drive["number"])
     except Exception as error:
-        print(f"\n[UNEXPECTED ERROR] {error}")
+        return basic_report(name, drive, str(error) or type(error).__name__)
+
+    report = smart_report(name, drive, data)
+
+    hours = report["power_on_hours"]
+    report["power_on_days"] = None if hours is None else round(hours / 24, 1)
+
+    return report
+
+
+if __name__ == "__main__":
+    # Quick test: python drive_monitor.py
+    try:
+        for drive in detect_drives():
+            print(f"[{drive['number']}] {drive['description']} ({drive['type']})")
+            print(json.dumps(inspect_drive(drive), indent=2))
+    except DriveMonitorError as error:
+        print(f"[MONITORING ERROR] {error}")

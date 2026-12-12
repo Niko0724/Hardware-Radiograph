@@ -1,4 +1,3 @@
-
 * {
   box-sizing: border-box;
 }
@@ -42,9 +41,7 @@
   background: #282342;
 }
 
-.brand-dot {
-  color: #9b89ff;
-}
+.brand-dot { color: #9b89ff; }
 
 .nav-label,
 .eyebrow {
@@ -54,9 +51,7 @@
   letter-spacing: 1.5px;
 }
 
-.nav-label {
-  margin: 0 0 13px 11px;
-}
+.nav-label { margin: 0 0 13px 11px; }
 
 .sidebar nav {
   display: grid;
@@ -107,13 +102,9 @@
 }
 
 .system-status strong,
-.system-status small {
-  display: block;
-}
+.system-status small { display: block; }
 
-.system-status strong {
-  font-size: 11px;
-}
+.system-status strong { font-size: 11px; }
 
 .system-status small {
   color: #777f91;
@@ -186,9 +177,7 @@
   margin-bottom: 27px;
 }
 
-.eyebrow {
-  margin: 0 0 9px;
-}
+.eyebrow { margin: 0 0 9px; }
 
 h1 {
   font-size: 29px;
@@ -220,11 +209,48 @@ h1 {
   box-shadow: none;
 }
 
-.summary-grid {
+.error-message {
+  color: #e6b75c;
+  font-size: 12px;
+}
+
+/* Selected hardware card on the left, matching graph on the right. */
+.monitoring-layout {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-  margin-bottom: 18px;
+  grid-template-columns: minmax(250px, 0.85fr) minmax(0, 1.4fr);
+  gap: 20px;
+  align-items: stretch;
+  margin-bottom: 24px;
+}
+
+.summary-carousel {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  padding: 0 48px 28px;
+  display: flex;
+  align-items: center;
+}
+
+.summary-grid {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.summary-grid::-webkit-scrollbar { display: none; }
+
+.summary-grid .metric-card {
+  flex: 0 0 100%;
+  width: 100%;
+  min-width: 100%;
+  scroll-snap-align: start;
 }
 
 .metric-card,
@@ -237,6 +263,66 @@ h1 {
 .metric-card {
   padding: 19px;
   min-width: 0;
+  min-height: 205px;
+}
+
+.carousel-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 50%;
+  background: rgba(20, 23, 33, 0.78);
+  color: white;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  transition: background 0.2s, opacity 0.2s;
+}
+
+.carousel-arrow:hover:not(:disabled) {
+  background: rgba(139, 124, 246, 0.3);
+}
+
+.carousel-arrow-left { left: 0; }
+.carousel-arrow-right { right: 0; }
+
+.carousel-arrow:disabled {
+  opacity: 0.25;
+  cursor: not-allowed;
+}
+
+.carousel-dots {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+}
+
+.carousel-dot {
+  width: 7px;
+  height: 7px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: #454958;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.carousel-dot.active {
+  width: 22px;
+  border-radius: 10px;
+  background: #8b7cf6;
 }
 
 .metric-top {
@@ -301,22 +387,18 @@ h1 {
   margin: 10px 0 0;
 }
 
-.temperature-status {
-  color: #62d6a0;
-}
-
+/* Only one graph is rendered, and it fills the right-hand column. */
 .charts-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-  margin-bottom: 18px;
-}
-
-.charts-grid .chart-panel:last-child {
-  grid-column: 1 / -1;
+  display: block;
+  min-width: 0;
+  min-height: 205px;
+  margin: 0;
 }
 
 .chart-panel {
+  width: 100%;
+  height: 100%;
+  min-height: 205px;
   padding: 20px;
   min-width: 0;
 }
@@ -326,6 +408,7 @@ h1 {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 12px;
 }
 
 h2 {
@@ -345,6 +428,7 @@ h2 {
   font-size: 18px;
   font-weight: 700;
   text-align: right;
+  white-space: nowrap;
 }
 
 .chart-current span {
@@ -359,6 +443,16 @@ h2 {
   height: 205px;
   margin-top: 20px;
   margin-left: -12px;
+}
+
+.chart-empty {
+  height: 100%;
+  display: grid;
+  place-items: center;
+  color: #7f8798;
+  font-size: 11px;
+  text-align: center;
+  padding: 20px;
 }
 
 .recharts-cartesian-axis-tick-value {
@@ -417,9 +511,7 @@ h2 {
   flex: 1;
 }
 
-.hardware-info strong {
-  font-size: 12px;
-}
+.hardware-info strong { font-size: 12px; }
 
 .hardware-info span {
   font-size: 10px;
@@ -457,16 +549,13 @@ h2 {
   place-items: center;
   color: #e6b75c;
   background: #3a3020;
+  flex-shrink: 0;
 }
 
 .health-status strong,
-.health-status span {
-  display: block;
-}
+.health-status span { display: block; }
 
-.health-status strong {
-  font-size: 12px;
-}
+.health-status strong { font-size: 12px; }
 
 .health-status span {
   color: #81899a;
@@ -511,6 +600,7 @@ h2 {
   color: #e0b66d;
   font-size: 10px;
   margin-left: auto;
+  text-align: right;
 }
 
 .footer {
@@ -523,95 +613,7 @@ h2 {
   padding: 25px 2px 5px;
 }
 
-@media (max-width: 1100px) {
-  .summary-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .bottom-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 750px) {
-  .sidebar {
-    width: 65px;
-    padding: 20px 10px;
-  }
-
-  .brand {
-    margin: 0 auto 40px;
-  }
-
-  .brand > span,
-  .nav-label,
-  .nav-item:not(.active),
-  .nav-item.active {
-    font-size: 0;
-  }
-
-  .nav-item {
-    justify-content: center;
-    padding: 12px 0;
-  }
-
-  .system-status {
-    justify-content: center;
-    padding: 12px 0;
-  }
-
-  .system-status > div {
-    display: none;
-  }
-
-  .topbar {
-    padding: 0 18px;
-  }
-
-  .page-content {
-    padding: 25px 18px;
-  }
-
-  .charts-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 480px) {
-  .summary-grid {
-    grid-template-columns: 1fr 1fr;
-    gap: 9px;
-  }
-
-  .metric-card {
-    padding: 13px;
-  }
-
-  .metric-top {
-    font-size: 8px;
-  }
-
-  .metric-value {
-    font-size: 24px;
-  }
-
-  .page-heading {
-    align-items: flex-start;
-    gap: 12px;
-  }
-
-  .live-indicator {
-    font-size: 8px;
-  }
-
-  .footer {
-    flex-direction: column;
-  }
-}
-
-.health-recommendations {
-  margin-top: 20px;
-}
+.health-recommendations { margin-top: 20px; }
 
 .health-recommendations h3 {
   font-size: 14px;
@@ -641,4 +643,222 @@ h2 {
   line-height: 1.5;
   color: #cbd5e1;
   margin: 0;
+}
+
+/* Hardware Health Assessment */
+.health-assessment-section { margin-bottom: 24px; }
+
+.health-assessment-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  width: 100%;
+}
+
+.health-assessment-card {
+  padding: 22px;
+  min-width: 0;
+}
+
+.health-assessment-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+  color: #a99cff;
+}
+
+.health-assessment-header h3 {
+  font-size: 15px;
+  font-weight: 600;
+  color: #f1f0f7;
+}
+
+.health-assessment-status { margin-bottom: 16px; }
+
+.health-assessment-status strong {
+  font-size: 13px;
+  padding: 6px 12px;
+  border-radius: 20px;
+  background: rgba(139, 124, 246, 0.15);
+  color: #a99cff;
+}
+
+.health-assessment-card .health-recommendations { margin-top: 18px; }
+
+.health-assessment-card .health-recommendations h3 {
+  font-size: 13px;
+  margin-bottom: 12px;
+  color: #f1f0f7;
+}
+
+.health-assessment-card .recommendation-item { margin-bottom: 10px; }
+
+@media (max-width: 1100px) {
+  .monitoring-layout {
+    grid-template-columns: minmax(230px, 0.8fr) minmax(0, 1.2fr);
+  }
+
+  .bottom-grid { grid-template-columns: 1fr; }
+
+  .health-assessment-grid { grid-template-columns: 1fr 1fr; }
+}
+
+@media (max-width: 750px) {
+  .sidebar {
+    width: 65px;
+    padding: 20px 10px;
+  }
+
+  .brand { margin: 0 auto 40px; }
+
+  .brand > span,
+  .nav-label,
+  .nav-item:not(.active),
+  .nav-item.active {
+    font-size: 0;
+  }
+
+  .nav-item {
+    justify-content: center;
+    padding: 12px 0;
+  }
+
+  .system-status {
+    justify-content: center;
+    padding: 12px 0;
+  }
+
+  .system-status > div { display: none; }
+
+  .topbar { padding: 0 18px; }
+  .page-content { padding: 25px 18px; }
+
+  .monitoring-layout {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+
+  .summary-carousel {
+    max-width: 520px;
+    margin: 0 auto;
+  }
+
+  .charts-grid { min-height: 0; }
+
+  .chart-panel { min-height: 280px; }
+
+  .health-assessment-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 480px) {
+  .metric-card { padding: 13px; }
+  .metric-top { font-size: 8px; }
+  .metric-value { font-size: 24px; }
+
+  .page-heading {
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .live-indicator { font-size: 8px; }
+
+  .footer { flex-direction: column; }
+
+  .summary-carousel { padding-left: 40px; padding-right: 40px; }
+
+  .carousel-arrow {
+    width: 32px;
+    height: 32px;
+  }
+
+  .chart-panel { padding: 15px; }
+}
+
+/* Clickable metric cards */
+
+.monitoring-layout {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 25px;
+  transition: all 0.35s ease;
+}
+
+.monitoring-layout .summary-carousel {
+  flex: 0 1 680px;
+  transition: all 0.35s ease;
+}
+
+.monitoring-layout .charts-grid {
+  display: none;
+  flex: 1;
+  min-width: 0;
+  margin-bottom: 18px;
+  animation: chartFadeIn 0.35s ease;
+}
+
+.monitoring-layout.has-selection .summary-carousel {
+  flex: 0 1 260px;
+  max-width: 260px;
+}
+
+.monitoring-layout.has-selection .summary-grid .metric-card {
+  flex-basis: 100%;
+}
+
+.monitoring-layout.has-selection .charts-grid {
+  display: block;
+}
+
+.metric-card {
+  cursor: pointer;
+  transition:
+    border-color 0.25s ease,
+    transform 0.25s ease,
+    background 0.25s ease;
+}
+
+.metric-card:hover {
+  border-color: #7568c9;
+  transform: translateY(-3px);
+}
+
+.metric-card.selected {
+  border-color: #9b89ff;
+  background: #1b1930;
+  box-shadow: 0 0 18px rgba(139, 124, 246, 0.15);
+}
+
+@keyframes chartFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 900px) {
+  .monitoring-layout,
+  .monitoring-layout.has-selection {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .monitoring-layout .summary-carousel,
+  .monitoring-layout.has-selection .summary-carousel {
+    flex: none;
+    width: 100%;
+    max-width: 680px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .monitoring-layout.has-selection .charts-grid {
+    width: 100%;
+  }
 }
